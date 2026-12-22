@@ -1,0 +1,15 @@
+{
+  "name": "sneaky-hoops-in-class",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone, self-hosted recreation of Sneaky Hoops in Class.",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
