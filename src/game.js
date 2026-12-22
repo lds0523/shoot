@@ -6,7 +6,7 @@ import { loadSoundSystem } from '@makeplay/sound';
 import { LEVELS, WORLDS, NLEVELS, WORLD_ELEMENT } from './levels.js';
 import { Sim, DT, BALL_R, RIM_HALF, RIM_R, launchPoint } from './physics.js';
 import { THEMES, STATIONS, stationOfWorld, boilTick, drawWoodPanel, drawWoodButton, mulberry } from './doodle.js';
-import { preloadStardewAssets, getLoadedBackdrop, getBackdropTexture, createAmbientLayer, createVillagerCrowd, createBackboardCat, getValleyMapTexture } from './stardew_bg.js';
+import { preloadStardewAssets, getLoadedBackdrop, getBackdropTexture, createAmbientLayer, createVillagerCrowd, createBackboardCat, getValleyMapTexture } from './stardew_bg.js?v=3';
 import {
   createJunimoView, createBallSprite, createPixelStar, getPixelIconTexture, createHoopViews,
   createBoxView, createCircView, createCannonView, createZoneView, createWarpView, createPortalView,
@@ -16,7 +16,7 @@ import {
   unlockStardewAudio, ensureStardewBgm, setStardewBgmEnabled,
   startStardewCharge, updateStardewCharge, stopStardewCharge,
   playScoreAndCheer, playStarChime, playStardewSfx,
-} from './stardew_audio.js';
+} from './stardew_audio.js?v=3';
 import { t, setLang, getLang, pickLang, LANGS, elName, elDesc, stationName } from './i18n.js';
 import { keepBestStars, totalStars, syncStars, openLeaderboard, closeLeaderboard, leaderboardOpen } from './leaderboard.js';
 import { createPixiFx } from '@makeplay/fx';
@@ -83,9 +83,10 @@ async function initSound() {
     sound.settings.setMuted(!save.sound);
   } catch { sound = null; }
 }
+const IS_IOS = typeof navigator !== 'undefined' && /iP(hone|ad|od)/i.test(navigator.userAgent || '');
 function onGesture() {
   unlockStardewAudio();
-  ensureStardewBgm(save.sound);
+  ensureStardewBgm(save.sound, true);
   if (!sound || sound.unlocked() || soundUnlocking) {
     if (sound && sound.unlocked()) audioUnlocked = true;
     return;
@@ -100,15 +101,19 @@ function onGesture() {
   });
 }
 for (const ev of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click', 'keydown']) {
-  window.addEventListener(ev, onGesture, { passive: true });
+  window.addEventListener(ev, onGesture, { capture: true, passive: true });
 }
 let sfxN = 0;
 function sfx(id, pitch = 0) {
   if (!save.sound) return;
-  if (sound && (audioUnlocked || sound.unlocked())) {
+  if (!IS_IOS && sound && (audioUnlocked || sound.unlocked())) {
     audioUnlocked = true;
     const eventId = id + ':' + (sfxN++);
-    void sound.playCue(id, { eventId, seed: eventId, pitchSemitones: pitch }).catch(() => {
+    void sound.playCue(id, { eventId, seed: eventId, pitchSemitones: pitch }).then((r) => {
+      if (!r || (r.status !== 'playing' && r.status !== 'scheduled')) {
+        playStardewSfx(id, pitch, save.sound);
+      }
+    }).catch(() => {
       playStardewSfx(id, pitch, save.sound);
     });
     return;
@@ -118,7 +123,7 @@ function sfx(id, pitch = 0) {
 function startChargeSfx() {
   if (!save.sound) return;
   unlockStardewAudio();
-  ensureStardewBgm(true);
+  ensureStardewBgm(true, true);
   startStardewCharge(save.sound);
 }
 function stopChargeSfx() {
@@ -180,7 +185,14 @@ function drawBleed() {
   bgBleedG.rect(x, H * 0.88, w, Math.max(0, y + h - H * 0.88)).fill(currentBgTheme.groundSoil ?? 0x7a4e28);
 }
 
-const display = mountDisplay({ orientation: 'both', onResize: ({ width, height }) => relayout(width, height) });
+// Override @makeplay/display's default PHONE_MAX_PIXEL_RATIO=1 cap so Retina phones stay razor-sharp!
+window.__mpPhoneMaxRatio = 3;
+const display = mountDisplay({
+  orientation: 'both',
+  maxPixelRatio: 3,
+  maxPixels: 8_000_000,
+  onResize: ({ width, height }) => relayout(width, height),
+});
 display.attachPixi(app);
 app.renderer.on('resize', (w, h) => relayout(w, h));
 relayout(app.screen.width, app.screen.height);
@@ -244,7 +256,11 @@ let timers = [];
 function after(s, f) { timers.push({ t: s, f }); }
 
 function txt(s, size, color = 0x3b2110, opts = {}) {
-  const tx = new PIXI.Text({ text: s, style: { fontFamily: FONT, fontSize: size, fill: color, align: 'center', ...opts } });
+  const tx = new PIXI.Text({
+    text: s,
+    resolution: Math.max(2, app.renderer.resolution || 1),
+    style: { fontFamily: FONT, fontSize: size, fill: color, align: 'center', ...opts },
+  });
   tx.anchor.set(0.5);
   return tx;
 }
@@ -808,7 +824,7 @@ function toggleSound() {
   save.sound = !save.sound;
   unlockStardewAudio();
   setStardewBgmEnabled(save.sound);
-  if (save.sound) ensureStardewBgm(true);
+  if (save.sound) ensureStardewBgm(true, true);
   else stopChargeSfx();
   if (sound) {
     sound.settings.setMuted(!save.sound);

@@ -13,7 +13,7 @@ export async function preloadStardewAssets() {
   await Promise.all(ASSET_NAMES.map(async (name) => {
     if (loadedArt.has(name)) return;
     try {
-      const tex = await PIXI.Assets.load(`./assets/stardew/${name}.webp`);
+      const tex = await PIXI.Assets.load(`./assets/stardew/${name}.webp?v=3`);
       if (tex?.source) tex.source.scaleMode = 'nearest';
       loadedArt.set(name, tex);
     } catch { /* fallback to procedural if offline/missing */ }
