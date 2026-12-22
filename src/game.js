@@ -12,7 +12,11 @@ import {
   createBoxView, createCircView, createCannonView, createZoneView, createWarpView, createPortalView,
   pixelCrackOverlay,
 } from './stardew_sprites.js';
-import { unlockStardewAudio, playSwishChime, playCatMeow, playCheerFanfare, playStarChime } from './stardew_audio.js';
+import {
+  unlockStardewAudio, ensureStardewBgm, setStardewBgmEnabled,
+  startStardewCharge, updateStardewCharge, stopStardewCharge,
+  playScoreAndCheer, playStarChime, playStardewSfx,
+} from './stardew_audio.js';
 import { t, setLang, getLang, pickLang, LANGS, elName, elDesc, stationName } from './i18n.js';
 import { keepBestStars, totalStars, syncStars, openLeaderboard, closeLeaderboard, leaderboardOpen } from './leaderboard.js';
 import { createPixiFx } from '@makeplay/fx';
@@ -71,6 +75,7 @@ function isLevelUnlocked(idx) {
 // ───────────────────────── sound ─────────────────────────
 let sound = null;
 let audioUnlocked = false;
+let soundUnlocking = false;
 let chargeVoice = null;
 async function initSound() {
   try {
@@ -80,36 +85,54 @@ async function initSound() {
 }
 function onGesture() {
   unlockStardewAudio();
-  if (audioUnlocked || !sound) return;
-  audioUnlocked = true;
+  ensureStardewBgm(save.sound);
+  if (!sound || sound.unlocked() || soundUnlocking) {
+    if (sound && sound.unlocked()) audioUnlocked = true;
+    return;
+  }
+  soundUnlocking = true;
   sound.unlock().then(() => {
-    if (sound && save.sound) void sound.setMusicState('main', { eventId: 'boot' });
-  }).catch(() => { audioUnlocked = false; });
+    soundUnlocking = false;
+    audioUnlocked = Boolean(sound && sound.unlocked());
+  }).catch(() => {
+    soundUnlocking = false;
+    audioUnlocked = false;
+  });
 }
-window.addEventListener('touchstart', onGesture, { passive: true });
-window.addEventListener('pointerdown', onGesture);
-window.addEventListener('keydown', onGesture);
+for (const ev of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click', 'keydown']) {
+  window.addEventListener(ev, onGesture, { passive: true });
+}
 let sfxN = 0;
 function sfx(id, pitch = 0) {
-  if (!sound || !audioUnlocked) return;
-  const eventId = id + ':' + (sfxN++);
-  void sound.playCue(id, { eventId, seed: eventId, pitchSemitones: pitch }).catch(() => {});
+  if (!save.sound) return;
+  if (sound && (audioUnlocked || sound.unlocked())) {
+    audioUnlocked = true;
+    const eventId = id + ':' + (sfxN++);
+    void sound.playCue(id, { eventId, seed: eventId, pitchSemitones: pitch }).catch(() => {
+      playStardewSfx(id, pitch, save.sound);
+    });
+    return;
+  }
+  playStardewSfx(id, pitch, save.sound);
 }
 function startChargeSfx() {
-  if (!sound || !audioUnlocked) return;
-  const eventId = 'charge:' + (sfxN++);
-  sound.playCue('sfx.charge', { eventId }).then((r) => { chargeVoice = r?.instanceId ?? null; if (phase !== 'charge') stopChargeSfx(); }).catch(() => {});
+  if (!save.sound) return;
+  unlockStardewAudio();
+  ensureStardewBgm(true);
+  startStardewCharge(save.sound);
 }
 function stopChargeSfx() {
+  stopStardewCharge();
   if (sound && chargeVoice) { try { void sound.stop(chargeVoice); } catch { /* ignore */ } }
   chargeVoice = null;
 }
-window.addEventListener('pagehide', () => { if (sound) void sound.dispose(); }, { once: true });
+window.addEventListener('pagehide', () => { stopStardewCharge(); if (sound) void sound.dispose(); }, { once: true });
 
 // ───────────────────────── app / display ─────────────────────────
 const host = document.getElementById('app');
 const app = new PIXI.Application();
-await app.init({ resizeTo: host, autoDensity: true, antialias: false, roundPixels: true, background: 0x5caee6 });
+const dpr = Math.min(window.devicePixelRatio || 1, 3);
+await app.init({ resizeTo: host, resolution: dpr, autoDensity: true, antialias: true, roundPixels: true, background: 0x5caee6 });
 host.appendChild(app.canvas);
 const root = new PIXI.Container();
 app.stage.addChild(root);
@@ -783,9 +806,12 @@ function updateShotsHud() { if (hudShots && 'text' in hudShots) hudShots.text = 
 
 function toggleSound() {
   save.sound = !save.sound;
+  unlockStardewAudio();
+  setStardewBgmEnabled(save.sound);
+  if (save.sound) ensureStardewBgm(true);
+  else stopChargeSfx();
   if (sound) {
     sound.settings.setMuted(!save.sound);
-    if (save.sound && audioUnlocked) void sound.setMusicState('main', { eventId: 'toggle' + sfxN++ });
   }
   persist();
 }
@@ -1073,12 +1099,8 @@ function onScore() {
   // Townspeople & cat & Junimo friends cheer!
   villagers?.cheer(tier, isFull);
   catPet?.setMode('cheer');
-  playCatMeow(save.sound);
-  if (isSwish) {
-    swishRing(hx, hy + 10);
-    playSwishChime(save.sound);
-  }
-  playCheerFanfare(save.sound, tier);
+  if (isSwish) swishRing(hx, hy + 10);
+  playScoreAndCheer(save.sound, { tier, isSwish, isFirst, isFull });
 
   // Pixel confetti & tiered sky fireworks!
   burst(hx, hy + 16, 26 + tier * 10, CONFETTI, 340 + tier * 40, 480, 12);
@@ -1333,6 +1355,7 @@ function tickPlay(dt) {
     chargeT += dt;
     const k = (chargeT / 1.4) % 2;
     power = k < 1 ? k : 2 - k;
+    updateStardewCharge(power, save.sound);
   }
   tickKo(dt);
   villagers?.tick(dt, time);
