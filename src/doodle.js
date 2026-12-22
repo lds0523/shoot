@@ -3,14 +3,14 @@
 import * as PIXI from 'pixi.js';
 
 export const STATIONS = [
-  { id: 'square', index: 0, startWorld: 0, starGate: 0,   mapX: 40,  mapY: 162, cat: 'tabby' },
-  { id: 'river',  index: 1, startWorld: 5, starGate: 12,  mapX: 95,  mapY: 97,  cat: 'calico' },
-  { id: 'beach',  index: 2, startWorld: 10, starGate: 28, mapX: 44,  mapY: 57,  cat: 'tuxedo' },
-  { id: 'farm',   index: 3, startWorld: 15, starGate: 48, mapX: 160, mapY: 124, cat: 'calico' },
-  { id: 'woods',  index: 4, startWorld: 20, starGate: 72, mapX: 258, mapY: 144, cat: 'tabby' },
+  { id: 'square', index: 0, startWorld: 0, starGate: 0,   mapX: 48,  mapY: 158, cat: 'tabby' },
+  { id: 'river',  index: 1, startWorld: 5, starGate: 12,  mapX: 98,  mapY: 100, cat: 'calico' },
+  { id: 'beach',  index: 2, startWorld: 10, starGate: 28, mapX: 48,  mapY: 62,  cat: 'tuxedo' },
+  { id: 'farm',   index: 3, startWorld: 15, starGate: 48, mapX: 162, mapY: 124, cat: 'calico' },
+  { id: 'woods',  index: 4, startWorld: 20, starGate: 72, mapX: 256, mapY: 146, cat: 'tabby' },
   { id: 'mines',  index: 5, startWorld: 25, starGate: 100, mapX: 179, mapY: 64, cat: 'tuxedo' },
-  { id: 'wizard', index: 6, startWorld: 30, starGate: 135, mapX: 243, mapY: 77, cat: 'tuxedo' },
-  { id: 'summit', index: 7, startWorld: 35, starGate: 175, mapX: 286, mapY: 55, cat: 'tabby' },
+  { id: 'wizard', index: 6, startWorld: 30, starGate: 135, mapX: 240, mapY: 82, cat: 'tuxedo' },
+  { id: 'summit', index: 7, startWorld: 35, starGate: 175, mapX: 274, mapY: 56, cat: 'tabby' },
 ];
 
 export function stationOfWorld(w) {

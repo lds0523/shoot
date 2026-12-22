@@ -5,8 +5,8 @@ import { mountDisplay } from '@makeplay/display';
 import { loadSoundSystem } from '@makeplay/sound';
 import { LEVELS, WORLDS, NLEVELS, WORLD_ELEMENT } from './levels.js';
 import { Sim, DT, BALL_R, RIM_HALF, RIM_R, launchPoint } from './physics.js';
-import { THEMES, STATIONS, stationOfWorld, boilTick, drawWoodPanel, drawWoodButton, mulberry } from './doodle.js';
-import { preloadStardewAssets, getLoadedBackdrop, getBackdropTexture, createAmbientLayer, createVillagerCrowd, createBackboardCat, getValleyMapTexture } from './stardew_bg.js?v=3';
+import { THEMES, STATIONS, stationOfWorld, boilTick, drawWoodPanel, drawWoodButton, mulberry } from './doodle.js?v=4';
+import { preloadStardewAssets, getLoadedBackdrop, getBackdropTexture, createAmbientLayer, createVillagerCrowd, createBackboardCat, getValleyMapTexture } from './stardew_bg.js?v=4';
 import {
   createJunimoView, createBallSprite, createPixelStar, getPixelIconTexture, createHoopViews,
   createBoxView, createCircView, createCannonView, createZoneView, createWarpView, createPortalView,
@@ -16,8 +16,8 @@ import {
   unlockStardewAudio, ensureStardewBgm, setStardewBgmEnabled,
   startStardewCharge, updateStardewCharge, stopStardewCharge,
   playScoreAndCheer, playStarChime, playStardewSfx,
-} from './stardew_audio.js?v=3';
-import { t, setLang, getLang, pickLang, LANGS, elName, elDesc, stationName } from './i18n.js';
+} from './stardew_audio.js?v=4';
+import { t, setLang, getLang, pickLang, LANGS, elName, elDesc, stationName } from './i18n.js?v=4';
 import { keepBestStars, totalStars, syncStars, openLeaderboard, closeLeaderboard, leaderboardOpen } from './leaderboard.js';
 import { createPixiFx } from '@makeplay/fx';
 
@@ -308,6 +308,28 @@ function iconButton(kind, onTap, size = 50) {
   return c;
 }
 
+function retryTextButton(w, h, onTap, fontSize = 18) {
+  const c = new PIXI.Container();
+  const bg = new PIXI.Graphics();
+  drawWoodPanel(bg, -w / 2, -h / 2, w, h, { px: 3, fill: 0xffd76e, fillInner: 0xffe89e, rivets: false });
+  const iconSz = Math.round(h * 0.44);
+  const sp = new PIXI.Sprite(getPixelIconTexture('restart', 0x45210e));
+  sp.anchor.set(0.5);
+  sp.scale.set(iconSz / 16);
+  sp.position.set(-w / 2 + iconSz * 0.72 + 8, 0);
+  const tx = txt(t('retry'), fontSize, 0x3b2110, { fontWeight: 'bold' });
+  fitText(tx, w - iconSz - 24);
+  tx.position.set(iconSz * 0.42 + 4, 0);
+  c.addChild(bg, sp, tx);
+  c.eventMode = 'static';
+  c.cursor = 'pointer';
+  c.hitArea = new PIXI.Rectangle(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8);
+  c.on('pointerdown', (e) => { e.stopPropagation(); c.scale.set(0.92); });
+  c.on('pointerupoutside', () => { if (!c.destroyed) c.scale.set(1); });
+  c.on('pointerup', (e) => { e.stopPropagation(); c.scale.set(1); sfx('sfx.click'); onTap(); });
+  return c;
+}
+
 // ───────────────────────── pixel particles & fireworks ─────────────────────────
 let parts = [];
 const CONFETTI = [0xe84a5f, 0xffcf48, 0x4fb5e6, 0x6ed446, 0xb882ff, 0xf28d3d];
@@ -435,6 +457,7 @@ let shotHitRim = false;
 let shotHitBoard = false;
 let power = 0, chargeT = 0;
 let restartBtn = null;
+let restartBtnBaseY = 46;
 let restartNag = false;
 let acc = 0, flyT = 0, endT = 0;
 let ballRot = 0;
@@ -804,18 +827,26 @@ function buildHud() {
   }
   hudLayer.addChild(dots);
 
-  // Right crisp Stardew wooden icon buttons
+  // Right crisp Stardew wooden buttons (labeled Retry/重来 + Sound, Map, Home)
+  const retryB = retryTextButton(112, 54, () => {
+    if (phase === 'tutorial') return;
+    stopChargeSfx();
+    startLevel(cur, true, false);
+  }, 22);
+  retryB.position.set(W - 284, 46);
+  hudLayer.addChild(retryB);
+  restartBtn = retryB;
+  restartBtnBaseY = 46;
+
   const icons = [
-    ['restart', () => { if (phase === 'tutorial') return; stopChargeSfx(); startLevel(cur, true, false); }],
     [save.sound ? 'sound' : 'mute', () => { toggleSound(); buildHud(); }],
     ['grid', () => { stopChargeSfx(); showLevels(worldOf(cur)); }],
     ['home', () => { stopChargeSfx(); showTitle(); }],
   ];
   icons.forEach(([k, f], n) => {
     const b = iconButton(k, f, 54);
-    b.position.set(W - 238 + n * 64, 46);
+    b.position.set(W - 180 + n * 64, 46);
     hudLayer.addChild(b);
-    if (k === 'restart') restartBtn = b;
   });
 }
 function updateShotsHud() { if (hudShots && 'text' in hudShots) hudShots.text = t('shots', { n: shots }); updatePortraitHud(); }
@@ -1416,11 +1447,12 @@ function tickPlay(dt) {
     const nag = phase === 'fly' && flyT > 5;
     if (nag) {
       const k = (flyT - 5) * 2.2;
-      restartBtn.y = 46 - Math.abs(Math.sin(k * Math.PI)) * 12;
+      const amp = isPortrait ? 7 : 12;
+      restartBtn.y = restartBtnBaseY - Math.abs(Math.sin(k * Math.PI)) * amp;
       restartBtn.scale.set(1 + 0.1 * Math.abs(Math.sin(k * Math.PI)));
       restartNag = true;
     } else if (restartNag) {
-      restartBtn.y = 46; restartBtn.scale.set(1); restartNag = false;
+      restartBtn.y = restartBtnBaseY; restartBtn.scale.set(1); restartNag = false;
     }
   }
   const hx = sim.hoop.x * C, hy = sim.hoop.y * C;
@@ -1887,17 +1919,19 @@ function showLevels(w) {
   th = THEMES[w];
   setBackdrop(th, 'map');
 
-  // Outer ornate wooden map frame
-  const border = new PIXI.Graphics();
-  border.rect(0, 0, W, 16).fill(0x45210e);
-  border.rect(0, 4, W, 8).fill(0xa65d29);
-  border.rect(0, H - 16, W, 16).fill(0x45210e);
-  border.rect(0, H - 12, W, 8).fill(0xa65d29);
-  border.rect(0, 0, 16, H).fill(0x45210e);
-  border.rect(4, 0, 8, H).fill(0xa65d29);
-  border.rect(W - 16, 0, 16, H).fill(0x45210e);
-  border.rect(W - 12, 0, 8, H).fill(0xa65d29);
-  hudLayer.addChild(border);
+  // Outer wooden map frame only when procedural fallback is used (valley_map.webp has its own ornate vine frame)
+  if (!getLoadedBackdrop('valley_map')) {
+    const border = new PIXI.Graphics();
+    border.rect(0, 0, W, 16).fill(0x45210e);
+    border.rect(0, 4, W, 8).fill(0xa65d29);
+    border.rect(0, H - 16, W, 16).fill(0x45210e);
+    border.rect(0, H - 12, W, 8).fill(0xa65d29);
+    border.rect(0, 0, 16, H).fill(0x45210e);
+    border.rect(4, 0, 8, H).fill(0xa65d29);
+    border.rect(W - 16, 0, 16, H).fill(0x45210e);
+    border.rect(W - 12, 0, 8, H).fill(0xa65d29);
+    hudLayer.addChild(border);
+  }
 
   // Top header plaque + total stars
   const topPlaque = new PIXI.Graphics();
@@ -2143,15 +2177,25 @@ function drawPortraitChrome() {
     portraitChrome.addChild(stats);
 
     const controls = new PIXI.Container();
+    const btnY = py + panelH - 30;
+    const retryB = retryTextButton(90, 40, () => {
+      if (phase === 'tutorial') return;
+      stopChargeSfx();
+      startLevel(cur, true, false);
+    }, 16);
+    retryB.position.set(viewW / 2 - 81, btnY);
+    controls.addChild(retryB);
+    restartBtn = retryB;
+    restartBtnBaseY = btnY;
+
     const icons = [
-      ['restart', () => { if (phase === 'tutorial') return; stopChargeSfx(); startLevel(cur, true, false); }],
       [save.sound ? 'sound' : 'mute', () => { toggleSound(); buildHud(); drawPortraitChrome(); }],
       ['grid', () => { stopChargeSfx(); showLevels(worldOf(cur)); }],
       ['home', () => { stopChargeSfx(); showTitle(); }],
     ];
     icons.forEach(([k, f], n) => {
       const b = iconButton(k, f, 40);
-      b.position.set(viewW / 2 + (n - 1.5) * 64, py + panelH - 30);
+      b.position.set(viewW / 2 - 3 + n * 54, btnY);
       controls.addChild(b);
     });
     portraitChrome.addChild(controls);
